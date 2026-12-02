@@ -48,19 +48,28 @@ public sealed class ActivityTraceEnricherTests
     [Fact]
     public void Enrich_Does_Not_Add_Trace_Properties_When_No_W3C_Activity_Is_Current()
     {
-        var sink = new CollectingSink();
-        using var logger = new LoggerConfiguration()
-            .Enrich.With<ActivityTraceEnricher>()
-            .WriteTo.Sink(sink)
-            .CreateLogger();
+        var previousActivity = Activity.Current;
+        Activity.Current = null;
+        try
+        {
+            var sink = new CollectingSink();
+            using var logger = new LoggerConfiguration()
+                .Enrich.With<ActivityTraceEnricher>()
+                .WriteTo.Sink(sink)
+                .CreateLogger();
 
-        logger.Information("Background event without an active trace");
+            logger.Information("Background event without an active trace");
 
-        var properties = Assert.IsType<LogEvent>(sink.LastEvent).Properties;
-        Assert.DoesNotContain(ActivityTraceEnricher.TraceIdPropertyName, properties.Keys);
-        Assert.DoesNotContain(ActivityTraceEnricher.SpanIdPropertyName, properties.Keys);
-        Assert.DoesNotContain(ActivityTraceEnricher.ParentSpanIdPropertyName, properties.Keys);
-        Assert.DoesNotContain(ActivityTraceEnricher.TraceFlagsPropertyName, properties.Keys);
+            var properties = Assert.IsType<LogEvent>(sink.LastEvent).Properties;
+            Assert.DoesNotContain(ActivityTraceEnricher.TraceIdPropertyName, properties.Keys);
+            Assert.DoesNotContain(ActivityTraceEnricher.SpanIdPropertyName, properties.Keys);
+            Assert.DoesNotContain(ActivityTraceEnricher.ParentSpanIdPropertyName, properties.Keys);
+            Assert.DoesNotContain(ActivityTraceEnricher.TraceFlagsPropertyName, properties.Keys);
+        }
+        finally
+        {
+            Activity.Current = previousActivity;
+        }
     }
 
     [Fact]
