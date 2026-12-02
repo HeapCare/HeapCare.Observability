@@ -80,8 +80,10 @@ The service should supply environment-specific endpoint values through deploymen
 - Runtime and Process instrumentation contribute runtime/process metrics.
 - Prometheus scraping export is enabled for the API's metrics endpoint.
 - Serilog enriches console/optional Elasticsearch events with service, environment, machine and log-context fields.
+- When a W3C `Activity.Current` exists, Serilog events also carry `TraceId`, `SpanId`, `ParentSpanId` (when present) and `TraceFlags`. These identifiers are read at event time, so nested HTTP/database spans can be joined to log records without creating a new trace.
+- Events emitted outside an active W3C activity do not receive fabricated trace identifiers. A correlation ID remains a separate request/log-context field; it is not substituted for the W3C trace ID.
 
-Use low-cardinality metric dimensions. Do not log patient names, MRNs, clinical notes, contact information, access/refresh tokens, credentials, OTP values or other patient-identifiable data. Keep trace baggage and exception payloads free of protected information.
+Use low-cardinality metric dimensions. Do not log patient names, MRNs, clinical notes, contact information, access/refresh tokens, credentials, OTP values or other patient-identifiable data. Keep trace baggage and exception payloads free of protected information. Trace/span identifiers are diagnostic metadata only and must never be used as authorization or patient identifiers.
 
 ## Upstream prerelease dependencies
 
