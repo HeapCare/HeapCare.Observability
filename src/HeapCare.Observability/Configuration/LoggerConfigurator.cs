@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Serilog;
 using Serilog.Enrichers;
 using Serilog.Sinks.Elasticsearch;
+using HeapCare.Observability.Enrichers;
 
 
 namespace HeapCare.Observability.Configuration
@@ -19,6 +20,7 @@ namespace HeapCare.Observability.Configuration
             loggerConfig
                 .ReadFrom.Configuration(configuration)
                 .Enrich.FromLogContext()
+                .Enrich.With<ActivityTraceEnricher>()
                 .Enrich.WithMachineName()
                 .Enrich.WithProperty("Application", configuration["ApplicationName"] ?? environment.ApplicationName)
                 .Enrich.WithProperty("Environment", environment.EnvironmentName)
