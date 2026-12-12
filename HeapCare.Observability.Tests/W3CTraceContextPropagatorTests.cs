@@ -63,11 +63,11 @@ public sealed class W3CTraceContextPropagatorTests
         parent.Start();
         try
         {
-            var carrier = new Dictionary<string, string>
-            {
-                ["TraceParent"] = parent.Id!,
-                ["TraceState"] = "vendor=value"
-            };
+            KeyValuePair<string, string?>[] carrier =
+            [
+                new("TraceParent", parent.Id),
+                new("TraceState", "vendor=value")
+            ];
 
             Assert.True(W3CTraceContextPropagator.TryExtract(carrier, out var context));
             Assert.Equal(parent.TraceId, context.TraceId);
@@ -86,10 +86,10 @@ public sealed class W3CTraceContextPropagatorTests
     [InlineData("")]
     public void TryExtract_RejectsMalformedOrEmptyTraceParent(string traceParent)
     {
-        var carrier = new Dictionary<string, string>
-        {
-            ["traceparent"] = traceParent
-        };
+        KeyValuePair<string, string?>[] carrier =
+        [
+            new("traceparent", traceParent)
+        ];
 
         Assert.False(W3CTraceContextPropagator.TryExtract(carrier, out _));
     }
@@ -125,11 +125,13 @@ public sealed class W3CTraceContextPropagatorTests
         {
             var carrier = new Dictionary<string, string>();
             W3CTraceContextPropagator.Inject(producer, carrier);
+            var nullableCarrier = carrier.Select(static header =>
+                new KeyValuePair<string, string?>(header.Key, header.Value));
 
             using var consumer = W3CTraceContextPropagator.StartConsumerActivity(
                 source,
                 "message.consume",
-                carrier);
+                nullableCarrier);
 
             Assert.NotNull(consumer);
             Assert.Equal(ActivityKind.Consumer, consumer!.Kind);

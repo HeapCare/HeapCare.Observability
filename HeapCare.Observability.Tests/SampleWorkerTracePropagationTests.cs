@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Moq;
-using SampleWorker = global::Sample.Worker.Worker;
+using Sample.Worker;
 
 namespace HeapCare.Observability.Tests;
 
@@ -19,7 +19,7 @@ public sealed class SampleWorkerTracePropagationTests
         {
             ShouldListenTo = source => string.Equals(
                 source.Name,
-                SampleWorker.ActivitySourceName,
+                Worker.ActivitySourceName,
                 StringComparison.Ordinal),
             Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
                 ActivitySamplingResult.AllDataAndRecorded,
@@ -41,7 +41,7 @@ public sealed class SampleWorkerTracePropagationTests
         };
         ActivitySource.AddActivityListener(listener);
 
-        var worker = new SampleWorker(new Mock<ILogger<SampleWorker>>().Object);
+        var worker = new Worker(new Mock<ILogger<Worker>>().Object);
         await worker.StartAsync(CancellationToken.None);
 
         try
