@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\\src\\HeapCare.Observability.Worker\\HeapCare.Observability.Worker.csproj" />
+    <ProjectReference Include="../src/HeapCare.Observability.Worker/HeapCare.Observability.Worker.csproj" />
   </ItemGroup>
 
 </Project>
