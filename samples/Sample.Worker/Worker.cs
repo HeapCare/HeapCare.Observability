@@ -76,10 +76,13 @@ public sealed class Worker : BackgroundService
     {
         await foreach (var item in _workItems.Reader.ReadAllAsync(stoppingToken))
         {
+            var headers = item.Headers.Select(static header =>
+                new KeyValuePair<string, string?>(header.Key, header.Value));
+
             using var activity = W3CTraceContextPropagator.StartConsumerActivity(
                 ActivitySource,
                 "sample.work-item.process",
-                item.Headers);
+                headers);
 
             activity?.SetTag("messaging.system", "in-memory-sample");
             activity?.SetTag("messaging.destination.name", "sample-work-items");
