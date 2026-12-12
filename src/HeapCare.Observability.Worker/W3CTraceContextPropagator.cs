@@ -25,16 +25,17 @@ public static class W3CTraceContextPropagator
         RemoveHeader(carrier, TraceParentHeaderName);
         RemoveHeader(carrier, TraceStateHeaderName);
 
+        var traceParent = activity?.Id;
         if (activity is null ||
             activity.IdFormat != ActivityIdFormat.W3C ||
             activity.TraceId == default ||
             activity.SpanId == default ||
-            string.IsNullOrWhiteSpace(activity.Id))
+            string.IsNullOrWhiteSpace(traceParent))
         {
             return;
         }
 
-        carrier[TraceParentHeaderName] = activity.Id;
+        carrier[TraceParentHeaderName] = traceParent;
 
         if (!string.IsNullOrWhiteSpace(activity.TraceStateString))
         {
