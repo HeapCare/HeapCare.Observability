@@ -100,7 +100,17 @@ using var activity = W3CTraceContextPropagator.StartConsumerActivity(
 // Run the handler while the consumer activity is current.
 ```
 
-The package is a propagation primitive only. Each actual broker/scheduler integration must add its own enqueue/dequeue instrumentation and verify retry, redelivery, dead-letter and failure paths against the exact provider in use. No such consumer is implied by this library alone.
+### Run the worker sample
+
+The solution includes a runnable `BackgroundService` sample that registers its own `ActivitySource`, creates a producer activity, injects W3C headers into a bounded in-memory channel, and starts a consumer activity from those headers:
+
+```bash
+dotnet run --project samples/Sample.Worker
+```
+
+The sample emits synthetic sequence numbers only and exports telemetry to the configured OTLP gRPC endpoint (default: `http://localhost:4317`). Override `OpenTelemetry:OtlpEndpoint` for a different local collector.
+
+**Important boundary:** the sample channel is in-memory and process-local. It demonstrates instrumentation and parent/child trace continuity only; it does not provide durability, delivery guarantees, retries, redelivery, dead-letter handling or broker integration. Each real broker/scheduler integration must add and test those behaviours against its provider. Never place patient identifiers or clinical content in trace headers, span attributes, baggage or logs.
 
 ## Health checks
 
