@@ -1,0 +1,68 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Moq;
+using Sample.Worker;
+
+namespace HeapCare.Observability.Tests;
+
+public sealed class SampleWorkerTracePropagationTests
+{
+    [Fact]
+    public async Task Worker_PropagatesProducerTraceContextToConsumerActivity()
+    {
+        var stoppedActivities = new ConcurrentDictionary<string, ActivitySnapshot>(StringComparer.Ordinal);
+        var consumerActivityStopped = new TaskCompletionSource<ActivitySnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => string.Equals(
+                source.Name,
+                Worker.ActivitySourceName,
+                StringComparison.Ordinal),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
+                ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity =>
+            {
+                var snapshot = new ActivitySnapshot(
+                    activity.TraceId,
+                    activity.SpanId,
+                    activity.ParentSpanId,
+                    activity.Kind);
+
+                stoppedActivities[activity.OperationName] = snapshot;
+
+                if (activity.OperationName == "sample.work-item.process")
+                {
+                    consumerActivityStopped.TrySetResult(snapshot);
+                }
+            }
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var worker = new Worker(new Mock<ILogger<Worker>>().Object);
+        await worker.StartAsync(CancellationToken.None);
+
+        try
+        {
+            var consumer = await consumerActivityStopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(stoppedActivities.TryGetValue("sample.work-item.publish", out var producer));
+            Assert.Equal(ActivityKind.Producer, producer!.Kind);
+            Assert.Equal(ActivityKind.Consumer, consumer.Kind);
+            Assert.Equal(producer.TraceId, consumer.TraceId);
+            Assert.Equal(producer.SpanId, consumer.ParentSpanId);
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private sealed record ActivitySnapshot(
+        ActivityTraceId TraceId,
+        ActivitySpanId SpanId,
+        ActivitySpanId ParentSpanId,
+        ActivityKind Kind);
+}
