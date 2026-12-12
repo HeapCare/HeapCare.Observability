@@ -8,6 +8,7 @@ Shared .NET observability primitives used by HeapCare hospital-system services.
 |---|---|
 | `HeapCare.Observability` | Structured logging, OTLP tracing and metrics, Prometheus scraping export, and dependency health-check registration |
 | `HeapCare.Observability.AspNetCore` | ASP.NET Core host-builder integration for the shared Serilog configuration |
+| `HeapCare.Observability.Worker` | W3C trace-context injection/extraction helpers for background workers and message consumers |
 
 Both packages target .NET 9. They are consumed by the .NET 10 HeapCare API and are built and tested in this repository's CI before publication to GitHub Packages.
 
@@ -67,6 +68,39 @@ A service can register its own additional instrumentations alongside the shared 
 - `ElasticConfiguration:Uri` enables the optional Elasticsearch sink. When absent, logging is written to console.
 
 The service should supply environment-specific endpoint values through deployment configuration. The sample values above are for local/container networking only; they are not production addresses.
+
+## Background worker and message trace propagation
+
+The optional `HeapCare.Observability.Worker` package provides W3C trace-context helpers for worker and message-handler boundaries without adding a queue, broker, scheduler or business workflow dependency.
+
+- Inject the current W3C `traceparent` and optional `tracestate` into an outbound header carrier before enqueue/send.
+- Extract those headers and start a `Consumer` activity using the remote parent context when a valid `traceparent` is present.
+- Header names are matched case-insensitively. Duplicate or malformed context is rejected; no trace context is fabricated during injection.
+- The helper deliberately does not propagate baggage. Do not put patient identifiers, MRNs, clinical text, credentials or authorization data in trace headers or baggage.
+- A trace context is diagnostic correlation only. It is never an identity, tenant, permission or authorization source.
+
+Example:
+
+```csharp
+using System.Diagnostics;
+using HeapCare.Observability.Worker;
+
+static readonly ActivitySource ActivitySource = new("HeapCare.Billing.Worker");
+
+// Producer boundary: inject the active operation's W3C context into message headers.
+var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+W3CTraceContextPropagator.Inject(Activity.Current, headers);
+
+// Consumer boundary: use the received headers to parent the consumer span.
+using var activity = W3CTraceContextPropagator.StartConsumerActivity(
+    ActivitySource,
+    "billing.invoice.process",
+    headers);
+
+// Run the handler while the consumer activity is current.
+```
+
+The package is a propagation primitive only. Each actual broker/scheduler integration must add its own enqueue/dequeue instrumentation and verify retry, redelivery, dead-letter and failure paths against the exact provider in use. No such consumer is implied by this library alone.
 
 ## Health checks
 
