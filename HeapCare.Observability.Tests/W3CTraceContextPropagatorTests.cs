@@ -82,6 +82,34 @@ public sealed class W3CTraceContextPropagatorTests
     }
 
     [Fact]
+    public void Inject_DoesNotPropagateMalformedTraceState()
+    {
+        var activity = new Activity("message.publish").SetIdFormat(ActivityIdFormat.W3C);
+        activity.TraceStateString = "vendor-without-value";
+        activity.Start();
+
+        try
+        {
+            var carrier = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            W3CTraceContextPropagator.Inject(activity, carrier);
+
+            Assert.Equal(activity.Id, carrier["traceparent"]);
+            Assert.DoesNotContain(carrier.Keys, key =>
+                string.Equals(key, "tracestate", StringComparison.OrdinalIgnoreCase));
+
+            var nullableCarrier = carrier.Select(static header =>
+                new KeyValuePair<string, string?>(header.Key, header.Value));
+            Assert.True(W3CTraceContextPropagator.TryExtract(nullableCarrier, out var context));
+            Assert.Equal(activity.TraceId, context.TraceId);
+        }
+        finally
+        {
+            activity.Stop();
+        }
+    }
+
+    [Fact]
     public void Inject_RemovesStaleTraceHeadersForHierarchicalActivity()
     {
         var activity = new Activity("legacy.operation").SetIdFormat(ActivityIdFormat.Hierarchical);
