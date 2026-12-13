@@ -9,7 +9,7 @@ namespace HeapCare.Observability.Tests;
 public sealed class SampleWorkerTracePropagationTests
 {
     [Fact]
-    public async Task Worker_PropagatesProducerTraceContextToConsumerActivity()
+    public async Task Worker_PropagatesTraceContextAndMessagingTagsFromProducerToConsumer()
     {
         var stoppedActivities = new ConcurrentDictionary<string, ActivitySnapshot>(StringComparer.Ordinal);
         var consumerActivityStopped = new TaskCompletionSource<ActivitySnapshot>(
@@ -29,7 +29,12 @@ public sealed class SampleWorkerTracePropagationTests
                     activity.TraceId,
                     activity.SpanId,
                     activity.ParentSpanId,
-                    activity.Kind);
+                    activity.Kind,
+                    activity.OperationName,
+                    activity.Tags.ToDictionary(
+                        static tag => tag.Key,
+                        static tag => tag.Value ?? string.Empty,
+                        StringComparer.Ordinal));
 
                 stoppedActivities[activity.OperationName] = snapshot;
 
@@ -50,9 +55,24 @@ public sealed class SampleWorkerTracePropagationTests
 
             Assert.True(stoppedActivities.TryGetValue("sample.work-item.publish", out var producer));
             Assert.Equal(ActivityKind.Producer, producer!.Kind);
+            Assert.Equal("sample.work-item.publish", producer.OperationName);
             Assert.Equal(ActivityKind.Consumer, consumer.Kind);
+            Assert.Equal("sample.work-item.process", consumer.OperationName);
             Assert.Equal(producer.TraceId, consumer.TraceId);
             Assert.Equal(producer.SpanId, consumer.ParentSpanId);
+
+            Assert.Equal("in-memory-sample", producer.Tags["messaging.system"]);
+            Assert.Equal("sample-work-items", producer.Tags["messaging.destination.name"]);
+            Assert.Equal("publish", producer.Tags["messaging.operation.type"]);
+
+            Assert.Equal("in-memory-sample", consumer.Tags["messaging.system"]);
+            Assert.Equal("sample-work-items", consumer.Tags["messaging.destination.name"]);
+            Assert.Equal("process", consumer.Tags["messaging.operation.type"]);
+            Assert.True(consumer.Tags.ContainsKey("messaging.message.id"));
+
+            Assert.DoesNotContain(consumer.Tags.Keys, key =>
+                key.Contains("patient", StringComparison.OrdinalIgnoreCase) ||
+                key.Contains("tenant", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
@@ -64,5 +84,7 @@ public sealed class SampleWorkerTracePropagationTests
         ActivityTraceId TraceId,
         ActivitySpanId SpanId,
         ActivitySpanId ParentSpanId,
-        ActivityKind Kind);
+        ActivityKind Kind,
+        string OperationName,
+        IReadOnlyDictionary<string, string> Tags);
 }

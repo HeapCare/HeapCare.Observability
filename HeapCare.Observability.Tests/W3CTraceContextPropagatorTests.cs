@@ -57,6 +57,55 @@ public sealed class W3CTraceContextPropagatorTests
     }
 
     [Fact]
+    public void Inject_RemovesStaleTraceStateWhenCurrentActivityHasNoTraceState()
+    {
+        var activity = new Activity("message.publish").SetIdFormat(ActivityIdFormat.W3C);
+        activity.Start();
+
+        try
+        {
+            var carrier = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["tracestate"] = "stale-state"
+            };
+
+            W3CTraceContextPropagator.Inject(activity, carrier);
+
+            Assert.Equal(activity.Id, carrier["traceparent"]);
+            Assert.DoesNotContain(carrier.Keys, key =>
+                string.Equals(key, "tracestate", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            activity.Stop();
+        }
+    }
+
+    [Fact]
+    public void Inject_RemovesStaleTraceHeadersForHierarchicalActivity()
+    {
+        var activity = new Activity("legacy.operation").SetIdFormat(ActivityIdFormat.Hierarchical);
+        activity.Start();
+
+        try
+        {
+            var carrier = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["traceparent"] = "stale-parent",
+                ["tracestate"] = "stale-state"
+            };
+
+            W3CTraceContextPropagator.Inject(activity, carrier);
+
+            Assert.Empty(carrier);
+        }
+        finally
+        {
+            activity.Stop();
+        }
+    }
+
+    [Fact]
     public void TryExtract_ParsesW3CContextAsRemoteParent()
     {
         var parent = new Activity("message.publish").SetIdFormat(ActivityIdFormat.W3C);
@@ -101,6 +150,31 @@ public sealed class W3CTraceContextPropagatorTests
         [
             new("traceparent", "00-11111111111111111111111111111111-2222222222222222-01"),
             new("TRACEPARENT", "00-33333333333333333333333333333333-4444444444444444-01")
+        ];
+
+        Assert.False(W3CTraceContextPropagator.TryExtract(carrier, out _));
+    }
+
+    [Fact]
+    public void TryExtract_RejectsDuplicateTraceStateHeaders()
+    {
+        KeyValuePair<string, string?>[] carrier =
+        [
+            new("traceparent", "00-11111111111111111111111111111111-2222222222222222-01"),
+            new("tracestate", "vendor=value"),
+            new("TRACESTATE", "vendor2=value2")
+        ];
+
+        Assert.False(W3CTraceContextPropagator.TryExtract(carrier, out _));
+    }
+
+    [Fact]
+    public void TryExtract_RejectsMalformedTraceState()
+    {
+        KeyValuePair<string, string?>[] carrier =
+        [
+            new("traceparent", "00-11111111111111111111111111111111-2222222222222222-01"),
+            new("tracestate", "vendor-without-value")
         ];
 
         Assert.False(W3CTraceContextPropagator.TryExtract(carrier, out _));
