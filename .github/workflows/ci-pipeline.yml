@@ -40,7 +40,7 @@ jobs:
           dotnet pack src/HeapCare.Observability.AspNetCore/HeapCare.Observability.AspNetCore.csproj \
             --configuration Release --no-restore -p:Version=1.0.4 -o "$output"
           dotnet pack src/HeapCare.Observability.Worker/HeapCare.Observability.Worker.csproj \
-            --configuration Release --no-restore -p:Version=1.0.4 -o "$output"
+            --configuration Release --no-restore -p:Version=1.0.5 -o "$output"
           python - "$output" <<'PY'
           import sys
           import zipfile
@@ -51,7 +51,7 @@ jobs:
           expected = {
               "HeapCare.Observability.1.0.4.nupkg",
               "HeapCare.Observability.AspNetCore.1.0.4.nupkg",
-              "HeapCare.Observability.Worker.1.0.4.nupkg",
+              "HeapCare.Observability.Worker.1.0.5.nupkg",
           }
           actual = {item.name for item in output.glob("*.nupkg")}
           assert actual == expected, f"Unexpected package set: {actual}"
@@ -125,20 +125,26 @@ jobs:
         id: version
         shell: bash
         run: |
-          BASE_VERSION="1.0.4"
+          CORE_BASE_VERSION="1.0.4"
+          WORKER_BASE_VERSION="1.0.5"
           BRANCH="${GITHUB_REF_NAME}"
+          SUFFIX=""
 
-          if [[ "$BRANCH" == "main" ]]; then
-            echo "VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
-          elif [[ "$BRANCH" == "develop" ]]; then
-            echo "VERSION=$BASE_VERSION-dev.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          if [[ "$BRANCH" == "develop" ]]; then
+            SUFFIX="-dev.${GITHUB_RUN_NUMBER}"
           elif [[ "$BRANCH" == feature/* || "$BRANCH" == bugfix/* ]]; then
             SAFE_BRANCH=$(echo "$BRANCH" | sed 's|/|-|g')
-            echo "VERSION=$BASE_VERSION-$SAFE_BRANCH.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+            SUFFIX="-$SAFE_BRANCH.${GITHUB_RUN_NUMBER}"
           fi
 
+          echo "CORE_VERSION=$CORE_BASE_VERSION$SUFFIX" >> "$GITHUB_ENV"
+          echo "WORKER_VERSION=$WORKER_BASE_VERSION$SUFFIX" >> "$GITHUB_ENV"
+
       - name: Pack NuGet
-        run: dotnet pack --configuration Release -p:Version=${{ env.VERSION }} -o ./nupkg
+        run: |
+          dotnet pack src/HeapCare.Observability/HeapCare.Observability.csproj --configuration Release -p:Version=${{ env.CORE_VERSION }} -o ./nupkg
+          dotnet pack src/HeapCare.Observability.AspNetCore/HeapCare.Observability.AspNetCore.csproj --configuration Release -p:Version=${{ env.CORE_VERSION }} -o ./nupkg
+          dotnet pack src/HeapCare.Observability.Worker/HeapCare.Observability.Worker.csproj --configuration Release -p:Version=${{ env.WORKER_VERSION }} -o ./nupkg
 
       - name: Publish to GitHub Packages
         run: |
