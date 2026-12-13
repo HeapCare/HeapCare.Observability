@@ -131,7 +131,16 @@ Use low-cardinality metric dimensions. Do not log patient names, MRNs, clinical 
 
 ## Upstream prerelease dependencies
 
-The current metrics implementation uses `OpenTelemetry.Exporter.Prometheus.AspNetCore` and `OpenTelemetry.Instrumentation.Process`, which are prerelease upstream components. They remain explicitly pinned because the shared API currently depends on their exporter/instrumentation behavior. CI emits NuGet `NU5104` warnings for stable packages that include prerelease dependencies. These warnings are known and must not be hidden or represented as a fully stable upstream dependency set. Revisit the package boundary when stable upstream equivalents are available or when the metrics implementation is deliberately replaced.
+The current metrics implementation uses `OpenTelemetry.Exporter.Prometheus.AspNetCore` and `OpenTelemetry.Instrumentation.Process`, which are prerelease upstream components. They remain explicitly pinned because the shared API currently depends on their exporter/instrumentation behavior. CI emits NuGet `NU5104` warnings for stable packages that include prerelease dependencies. These warnings are known and must not be hidden or represented as a fully stable upstream dependency set.
+
+### Compatibility audit — 13 December 2026
+
+The current project targets `net9.0` and pins OpenTelemetry core/exporter/hosting to `1.15.3`. The latest upstream package pages were checked before considering a dependency change:
+
+- [`OpenTelemetry.Exporter.Prometheus.AspNetCore 1.21.0-beta.1`](https://www.nuget.org/packages/OpenTelemetry.Exporter.Prometheus.AspNetCore/1.21.0-beta.1) remains prerelease, targets `net10.0`, and declares an `OpenTelemetry >= 1.21.0` dependency. It is not a drop-in update for this `net9.0` package and its existing 1.15.x dependency family.
+- [`OpenTelemetry.Instrumentation.Process 1.21.0-rc.1`](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Process/1.21.0-rc.1) remains a release candidate and declares `OpenTelemetry.Api >= 1.21.0`. Although it includes a .NET Standard 2.0 asset, it still requires a coordinated OpenTelemetry API/core upgrade.
+
+**Upgrade gate:** do not update these two references in isolation. First plan and test a coordinated OpenTelemetry version-family upgrade (or replace the affected instrumentation/exporter), verify target frameworks and exporter behavior, then run the package tests plus HeapCare API and Local integrated observability acceptance. Until that is complete, keep the pinned dependencies and the visible `NU5104` advisories.
 
 The remaining OpenTelemetry core/exporter/hosting/ASP.NET Core/HTTP/runtime/SQL Client references are pinned to stable versions in the 1.15.x family. Review the upstream package release notes and target-framework compatibility before changing this family.
 
