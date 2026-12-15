@@ -23,6 +23,9 @@ jobs:
         with:
           dotnet-version: '9.0.x'
 
+      - name: Validate package release version mapping
+        run: bash scripts/test-package-versions.sh
+
       - name: Restore dependencies
         run: dotnet restore
 
@@ -121,24 +124,11 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
-      - name: Determine version suffix
-        id: version
+      - name: Determine package versions
         shell: bash
         run: |
-          CORE_BASE_VERSION="1.0.4"
-          WORKER_BASE_VERSION="1.0.5"
-          BRANCH="${GITHUB_REF_NAME}"
-          SUFFIX=""
-
-          if [[ "$BRANCH" == "develop" ]]; then
-            SUFFIX="-dev.${GITHUB_RUN_NUMBER}"
-          elif [[ "$BRANCH" == feature/* || "$BRANCH" == bugfix/* ]]; then
-            SAFE_BRANCH=$(echo "$BRANCH" | sed 's|/|-|g')
-            SUFFIX="-$SAFE_BRANCH.${GITHUB_RUN_NUMBER}"
-          fi
-
-          echo "CORE_VERSION=$CORE_BASE_VERSION$SUFFIX" >> "$GITHUB_ENV"
-          echo "WORKER_VERSION=$WORKER_BASE_VERSION$SUFFIX" >> "$GITHUB_ENV"
+          source scripts/package-versions.sh
+          resolve_package_versions "$GITHUB_REF_NAME" "$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
       - name: Pack NuGet
         run: |
