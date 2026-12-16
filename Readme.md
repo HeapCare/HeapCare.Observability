@@ -10,7 +10,7 @@ Shared .NET observability primitives used by HeapCare hospital-system services.
 | `HeapCare.Observability.AspNetCore` | ASP.NET Core host-builder integration for the shared Serilog configuration |
 | `HeapCare.Observability.Worker` | W3C trace-context injection/extraction helpers for background workers and message consumers |
 
-Both packages target .NET 9. They are consumed by the .NET 10 HeapCare API and are built and tested in this repository's CI before publication to GitHub Packages.
+All three packages target .NET 9. They are consumed by the .NET 10 HeapCare API and are built and tested in this repository's CI before publication to GitHub Packages.
 
 ## Install
 
@@ -19,6 +19,8 @@ Add the GitHub Packages NuGet feed for the HeapCare organization and authenticat
 ```bash
 dotnet add package HeapCare.Observability
 dotnet add package HeapCare.Observability.AspNetCore
+# Optional: add this only to services that host background workers/message consumers.
+dotnet add package HeapCare.Observability.Worker
 ```
 
 Do not place a package token in project files, build arguments, source control or application logs. Use the package-consumer's secret-management mechanism.
