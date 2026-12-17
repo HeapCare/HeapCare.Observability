@@ -21,8 +21,10 @@ public sealed class ActivityTraceEnricherTests
         parent.Start();
         try
         {
+            var parentId = parent.Id ?? throw new InvalidOperationException(
+                "Starting a W3C activity must produce a parent ID.");
             var child = new Activity("db.query").SetIdFormat(ActivityIdFormat.W3C);
-            child.SetParentId(parent.Id);
+            child.SetParentId(parentId);
             child.Start();
             try
             {

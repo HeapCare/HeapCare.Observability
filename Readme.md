@@ -10,7 +10,7 @@ Shared .NET observability primitives used by HeapCare hospital-system services.
 | `HeapCare.Observability.AspNetCore` | ASP.NET Core host-builder integration for the shared Serilog configuration |
 | `HeapCare.Observability.Worker` | W3C trace-context injection/extraction helpers for background workers and message consumers |
 
-Both packages target .NET 9. They are consumed by the .NET 10 HeapCare API and are built and tested in this repository's CI before publication to GitHub Packages.
+All three packages target .NET 9. They are consumed by the .NET 10 HeapCare API and are built and tested in this repository's CI before publication to GitHub Packages.
 
 ## Install
 
@@ -19,6 +19,8 @@ Add the GitHub Packages NuGet feed for the HeapCare organization and authenticat
 ```bash
 dotnet add package HeapCare.Observability
 dotnet add package HeapCare.Observability.AspNetCore
+# Optional: add this only to services that host background workers/message consumers.
+dotnet add package HeapCare.Observability.Worker
 ```
 
 Do not place a package token in project files, build arguments, source control or application logs. Use the package-consumer's secret-management mechanism.
@@ -100,7 +102,17 @@ using var activity = W3CTraceContextPropagator.StartConsumerActivity(
 // Run the handler while the consumer activity is current.
 ```
 
-The package is a propagation primitive only. Each actual broker/scheduler integration must add its own enqueue/dequeue instrumentation and verify retry, redelivery, dead-letter and failure paths against the exact provider in use. No such consumer is implied by this library alone.
+### Run the worker sample
+
+The solution includes a runnable `BackgroundService` sample that registers its own `ActivitySource`, creates a producer activity, injects W3C headers into a bounded in-memory channel, and starts a consumer activity from those headers:
+
+```bash
+dotnet run --project samples/Sample.Worker
+```
+
+The sample emits synthetic sequence numbers only and exports telemetry to the configured OTLP gRPC endpoint (default: `http://localhost:4317`). Override `OpenTelemetry:OtlpEndpoint` for a different local collector.
+
+**Important boundary:** the sample channel is in-memory and process-local. It demonstrates instrumentation and parent/child trace continuity only; it does not provide durability, delivery guarantees, retries, redelivery, dead-letter handling or broker integration. Each real broker/scheduler integration must add and test those behaviours against its provider. Never place patient identifiers or clinical content in trace headers, span attributes, baggage or logs.
 
 ## Health checks
 
@@ -121,7 +133,16 @@ Use low-cardinality metric dimensions. Do not log patient names, MRNs, clinical 
 
 ## Upstream prerelease dependencies
 
-The current metrics implementation uses `OpenTelemetry.Exporter.Prometheus.AspNetCore` and `OpenTelemetry.Instrumentation.Process`, which are prerelease upstream components. They remain explicitly pinned because the shared API currently depends on their exporter/instrumentation behavior. CI emits NuGet `NU5104` warnings for stable packages that include prerelease dependencies. These warnings are known and must not be hidden or represented as a fully stable upstream dependency set. Revisit the package boundary when stable upstream equivalents are available or when the metrics implementation is deliberately replaced.
+The current metrics implementation uses `OpenTelemetry.Exporter.Prometheus.AspNetCore` and `OpenTelemetry.Instrumentation.Process`, which are prerelease upstream components. They remain explicitly pinned because the shared API currently depends on their exporter/instrumentation behavior. CI emits NuGet `NU5104` warnings for stable packages that include prerelease dependencies. These warnings are known and must not be hidden or represented as a fully stable upstream dependency set.
+
+### Compatibility audit — 13 December 2026
+
+The current project targets `net9.0` and pins OpenTelemetry core/exporter/hosting to `1.15.3`. The latest upstream package pages were checked before considering a dependency change:
+
+- [`OpenTelemetry.Exporter.Prometheus.AspNetCore 1.21.0-beta.1`](https://www.nuget.org/packages/OpenTelemetry.Exporter.Prometheus.AspNetCore/1.21.0-beta.1) remains prerelease, targets `net10.0`, and declares an `OpenTelemetry >= 1.21.0` dependency. It is not a drop-in update for this `net9.0` package and its existing 1.15.x dependency family.
+- [`OpenTelemetry.Instrumentation.Process 1.21.0-rc.1`](https://www.nuget.org/packages/OpenTelemetry.Instrumentation.Process/1.21.0-rc.1) remains a release candidate and declares `OpenTelemetry.Api >= 1.21.0`. Although it includes a .NET Standard 2.0 asset, it still requires a coordinated OpenTelemetry API/core upgrade.
+
+**Upgrade gate:** do not update these two references in isolation. First plan and test a coordinated OpenTelemetry version-family upgrade (or replace the affected instrumentation/exporter), verify target frameworks and exporter behavior, then run the package tests plus HeapCare API and Local integrated observability acceptance. Until that is complete, keep the pinned dependencies and the visible `NU5104` advisories.
 
 The remaining OpenTelemetry core/exporter/hosting/ASP.NET Core/HTTP/runtime/SQL Client references are pinned to stable versions in the 1.15.x family. Review the upstream package release notes and target-framework compatibility before changing this family.
 

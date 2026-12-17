@@ -37,9 +37,14 @@ public static class W3CTraceContextPropagator
 
         carrier[TraceParentHeaderName] = traceParent;
 
-        if (!string.IsNullOrWhiteSpace(activity.TraceStateString))
+        // Activity.TraceStateString can be assigned by application code. Only
+        // forward it when the W3C parser accepts it; otherwise keep the valid
+        // traceparent and omit the malformed optional tracestate header.
+        var traceState = activity.TraceStateString;
+        if (!string.IsNullOrWhiteSpace(traceState) &&
+            ActivityContext.TryParse(traceParent, traceState, isRemote: false, out _))
         {
-            carrier[TraceStateHeaderName] = activity.TraceStateString;
+            carrier[TraceStateHeaderName] = traceState;
         }
     }
 

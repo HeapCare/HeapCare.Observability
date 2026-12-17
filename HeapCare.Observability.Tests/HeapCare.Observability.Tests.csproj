@@ -20,14 +20,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\src\HeapCare.Observability\HeapCare.Observability.csproj" />
+    <ProjectReference Include="../src/HeapCare.Observability.Worker/HeapCare.Observability.Worker.csproj" />
+    <ProjectReference Include="..\samples\Sample.Worker\Sample.Worker.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="../src/HeapCare.Observability.Worker/HeapCare.Observability.Worker.csproj" />
   </ItemGroup>
 
 </Project>
