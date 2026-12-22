@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Builder;
+﻿using HeapCare.Observability.Redaction;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,7 +39,7 @@ namespace HeapCare.Observability.AspNetCore.Extensions
                 {
                     name = e.Key,
                     status = e.Value.Status.ToString(),
-                    description = e.Value.Description
+                    description = ObservabilityRedactor.SanitizeText(e.Value.Description)
                 }),
                 totalDuration = report.TotalDuration.TotalMilliseconds
             };
