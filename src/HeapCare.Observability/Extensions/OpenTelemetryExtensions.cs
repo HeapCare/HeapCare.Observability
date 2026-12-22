@@ -1,5 +1,7 @@
+using HeapCare.Observability.Metrics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -17,6 +19,8 @@ public static class OpenTelemetryExtensions
         var serviceName = otelConfig["ServiceName"] ?? "DefaultService";
         var otlpEndpoint = otelConfig["OtlpEndpoint"] ?? "http://localhost:4317";
         var endpoint = new Uri(otlpEndpoint);
+
+        services.TryAddSingleton<HeapCareSloMetrics>();
 
         services.AddOpenTelemetry()
             .ConfigureResource(resource => resource
@@ -40,6 +44,7 @@ public static class OpenTelemetryExtensions
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddProcessInstrumentation()
+                    .AddHeapCareSloMetrics()
                     .AddOtlpExporter(options =>
                     {
                         options.Endpoint = endpoint;
@@ -49,6 +54,13 @@ public static class OpenTelemetryExtensions
                 metrics.AddPrometheusExporter();
             });
 
+        return services;
+    }
+
+    public static IServiceCollection AddHeapCareSloTelemetry(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddSingleton<HeapCareSloMetrics>();
         return services;
     }
 }

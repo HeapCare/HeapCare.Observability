@@ -38,10 +38,11 @@ public static class W3CTraceContextPropagator
         carrier[TraceParentHeaderName] = traceParent;
 
         // Activity.TraceStateString can be assigned by application code. Only
-        // forward it when the W3C parser accepts it; otherwise keep the valid
-        // traceparent and omit the malformed optional tracestate header.
+        // forward it when both W3C tracestate syntax and the runtime parser accept
+        // it; otherwise keep the valid traceparent and omit malformed tracestate.
         var traceState = activity.TraceStateString;
         if (!string.IsNullOrWhiteSpace(traceState) &&
+            IsValidTraceState(traceState) &&
             ActivityContext.TryParse(traceParent, traceState, isRemote: false, out _))
         {
             carrier[TraceStateHeaderName] = traceState;
@@ -95,8 +96,122 @@ public static class W3CTraceContextPropagator
             return false;
         }
 
+        if (foundTraceState && (string.IsNullOrWhiteSpace(traceState) || !IsValidTraceState(traceState)))
+        {
+            context = default;
+            return false;
+        }
+
         return ActivityContext.TryParse(traceParent, traceState, isRemote: true, out context);
     }
+
+    private static bool IsValidTraceState(string traceState)
+    {
+        if (traceState.Length > 512)
+        {
+            return false;
+        }
+
+        var members = traceState.Split(',');
+        if (members.Length > 32)
+        {
+            return false;
+        }
+
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        var hasMember = false;
+
+        foreach (var rawMember in members)
+        {
+            var member = rawMember.Trim(' ', '\t');
+            if (member.Length == 0)
+            {
+                return false;
+            }
+
+            var equalsIndex = member.IndexOf('=');
+            if (equalsIndex <= 0 || equalsIndex != member.LastIndexOf('='))
+            {
+                return false;
+            }
+
+            var key = member[..equalsIndex];
+            var value = member[(equalsIndex + 1)..];
+            if (!IsValidTraceStateKey(key) || !IsValidTraceStateValue(value))
+            {
+                return false;
+            }
+
+            if (!seenKeys.Add(key))
+            {
+                return false;
+            }
+
+            hasMember = true;
+        }
+
+        return hasMember;
+    }
+
+    private static bool IsValidTraceStateKey(string key)
+    {
+        if (key.Length is 0 or > 256)
+        {
+            return false;
+        }
+
+        var atIndex = key.IndexOf('@');
+        if (atIndex < 0)
+        {
+            return IsLowerAlpha(key[0]) && key.All(IsValidKeyChar);
+        }
+
+        if (atIndex != key.LastIndexOf('@') || atIndex == 0 || atIndex == key.Length - 1)
+        {
+            return false;
+        }
+
+        var tenant = key[..atIndex];
+        var system = key[(atIndex + 1)..];
+        if (tenant.Length > 241 || system.Length > 14)
+        {
+            return false;
+        }
+
+        return (IsLowerAlpha(tenant[0]) || IsDigit(tenant[0])) &&
+               tenant.All(IsValidKeyChar) &&
+               IsLowerAlpha(system[0]) &&
+               system.All(IsValidKeyChar);
+    }
+
+    private static bool IsValidTraceStateValue(string value)
+    {
+        if (value.Length is 0 or > 256)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (ch < 0x20 || ch > 0x7e || ch is ',' or '=')
+            {
+                return false;
+            }
+
+            if (i == value.Length - 1 && ch == ' ')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsLowerAlpha(char ch) => ch is >= 'a' and <= 'z';
+    private static bool IsDigit(char ch) => ch is >= '0' and <= '9';
+    private static bool IsValidKeyChar(char ch) =>
+        IsLowerAlpha(ch) || IsDigit(ch) || ch is '_' or '-' or '*' or '/';
 
     /// <summary>
     /// Starts a consumer activity. A valid extracted remote W3C context is used as
